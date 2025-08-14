@@ -2,6 +2,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdbool.h>
+#ifdef _WIN32
+#include <windows.h> // For Windows-specific functions
+#else
+#include <sys/ioctl.h>
+#include <unistd.h> // For ioctl and winsize
+#endif
 
 #define MAX_USERS 100
 #define MAX_APPOINTMENTS 100
@@ -41,20 +47,19 @@ void loadUsers()
 {
     FILE *fp = fopen("users.txt", "r");
     if (!fp) {
-        printf("No users file found, starting fresh.\n");
         return;
     }
-    
+
     char username[USERNAME_LEN];
     char password[PASSWORD_LEN];
     int isDoctor, isAdmin;
     char description[DESCRIPTION_LEN];
     char line[500];
-    
+
     while (userCount < MAX_USERS && fgets(line, sizeof(line), fp))
     {
         line[strcspn(line, "\n")] = '\0';
-        if (sscanf(line, "%49[^|]|%49[^|]|%d|%d|%149[^\n]", 
+        if (sscanf(line, "%49[^|]|%49[^|]|%d|%d|%149[^\n]",
                    username, password, &isDoctor, &isAdmin, description) == 5)
         {
             strcpy(users[userCount].username, username);
@@ -65,9 +70,8 @@ void loadUsers()
             userCount++;
         }
     }
-    
+
     fclose(fp);
-    printf("Loaded %d users from file.\n", userCount);
 }
 
 void saveUsers()
@@ -132,16 +136,32 @@ bool login(char username[], char password[])
 void registerUser(bool isDoctor)
 {
     char username[USERNAME_LEN], password[PASSWORD_LEN], description[DESCRIPTION_LEN];
-    printf("Enter new username: ");
+    int rows, cols;
+#ifdef _WIN32
+    CONSOLE_SCREEN_BUFFER_INFO csbi;
+    GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &csbi);
+    rows = csbi.srWindow.Bottom - csbi.srWindow.Top + 1;
+    cols = csbi.srWindow.Right - csbi.srWindow.Left + 1;
+#else
+    struct winsize w;
+    ioctl(STDOUT_FILENO, TIOCGWINSZ, &w);
+    rows = w.ws_row;
+    cols = w.ws_col;
+#endif
+    int leftPadding = (cols - 20) / 2; // Width of prompts
+
+    printf("\n");
+    printf("%*s--- Register New User ---\n", leftPadding, "");
+    printf("%*sEnter new username: ", leftPadding, "");
     scanf("%s", username);
-    printf("Enter new password: ");
+    printf("%*sEnter new password: ", leftPadding, "");
     scanf("%s", password);
 
     for (int i = 0; i < userCount; i++)
     {
         if (strcmp(users[i].username, username) == 0)
         {
-            printf("Username already exists.\n");
+            printf("%*sUsername already exists.\n", leftPadding, "");
             return;
         }
     }
@@ -150,9 +170,9 @@ void registerUser(bool isDoctor)
     strcpy(users[userCount].password, password);
     users[userCount].isDoctor = isDoctor;
     users[userCount].isAdmin = false;
-    
+
     if (isDoctor) {
-        printf("Enter doctor specialization (e.g., Cardiologist, 5 years experience): ");
+        printf("%*sEnter doctor specialization (e.g., Cardiologist, 5 years experience): ", leftPadding, "");
         getchar();
         fgets(description, DESCRIPTION_LEN, stdin);
         description[strcspn(description, "\n")] = '\0';
@@ -160,45 +180,76 @@ void registerUser(bool isDoctor)
     } else {
         strcpy(users[userCount].description, "Patient");
     }
-    
+
     userCount++;
     saveUsers();
-    printf("Registration successful.\n");
+    printf("%*sRegistration successful.\n", leftPadding, "");
 }
 
 // Patient Functions
 void viewDoctors()
 {
-    printf("\n--- Doctor List ---\n");
-    printf("=================================================\n");
+    int rows, cols;
+#ifdef _WIN32
+    CONSOLE_SCREEN_BUFFER_INFO csbi;
+    GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &csbi);
+    rows = csbi.srWindow.Bottom - csbi.srWindow.Top + 1;
+    cols = csbi.srWindow.Right - csbi.srWindow.Left + 1;
+#else
+    struct winsize w;
+    ioctl(STDOUT_FILENO, TIOCGWINSZ, &w);
+    rows = w.ws_row;
+    cols = w.ws_col;
+#endif
+    int leftPadding = (cols - 18) / 2; // Width of "--- Doctor List ---" is 18
+
+    printf("\n");
+    printf("%*s--- Doctor List ---\n", leftPadding, "");
+    printf("%*s=================================================\n", leftPadding, "");
     bool doctorFound = false;
-    
+
     for (int i = 0; i < userCount; i++)
     {
         if (users[i].isDoctor)
         {
-            printf("Doctor: %s\n", users[i].username);
-            printf("Specialization: %s\n", users[i].description);
-            printf("-------------------------------------------------\n");
+            printf("%*sDoctor: %s\n", leftPadding, "", users[i].username);
+            printf("%*sSpecialization: %s\n", leftPadding, "", users[i].description);
+            printf("%*s-------------------------------------------------\n", leftPadding, "");
             doctorFound = true;
         }
     }
-    
+
     if (!doctorFound) {
-        printf("No doctors available at the moment.\n");
+        printf("%*sNo doctors available at the moment.\n", leftPadding, "");
     }
-    printf("=================================================\n");
+    printf("%*s=================================================\n", leftPadding, "");
 }
 
 void bookAppointment(char patientUsername[])
 {
     char doctorUsername[USERNAME_LEN], date[DATE_LEN], time[TIME_LEN];
+    int rows, cols;
+#ifdef _WIN32
+    CONSOLE_SCREEN_BUFFER_INFO csbi;
+    GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &csbi);
+    rows = csbi.srWindow.Bottom - csbi.srWindow.Top + 1;
+    cols = csbi.srWindow.Right - csbi.srWindow.Left + 1;
+#else
+    struct winsize w;
+    ioctl(STDOUT_FILENO, TIOCGWINSZ, &w);
+    rows = w.ws_row;
+    cols = w.ws_col;
+#endif
+    int leftPadding = (cols - 22) / 2; // Width of prompts
+
+    printf("\n");
+    printf("%*s--- Book Appointment ---\n", leftPadding, "");
     viewDoctors();
-    printf("Enter doctor username: ");
+    printf("%*sEnter doctor username: ", leftPadding, "");
     scanf("%s", doctorUsername);
-    printf("Enter date (YYYY-MM-DD): ");
+    printf("%*sEnter date (YYYY-MM-DD): ", leftPadding, "");
     scanf("%s", date);
-    printf("Enter time (HH:MM): ");
+    printf("%*sEnter time (HH:MM): ", leftPadding, "");
     scanf("%s", time);
 
     strcpy(appointments[appointmentCount].patientUsername, patientUsername);
@@ -209,15 +260,31 @@ void bookAppointment(char patientUsername[])
     strcpy(appointments[appointmentCount].notes, "None");
     appointmentCount++;
     saveAppointments();
-    printf("Appointment booked successfully.\n");
+    printf("%*sAppointment booked successfully.\n", leftPadding, "");
 }
 
 void cancelAppointment(char username[])
 {
     char date[DATE_LEN], time[TIME_LEN];
-    printf("Enter date of appointment to cancel: ");
+    int rows, cols;
+#ifdef _WIN32
+    CONSOLE_SCREEN_BUFFER_INFO csbi;
+    GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &csbi);
+    rows = csbi.srWindow.Bottom - csbi.srWindow.Top + 1;
+    cols = csbi.srWindow.Right - csbi.srWindow.Left + 1;
+#else
+    struct winsize w;
+    ioctl(STDOUT_FILENO, TIOCGWINSZ, &w);
+    rows = w.ws_row;
+    cols = w.ws_col;
+#endif
+    int leftPadding = (cols - 22) / 2; // Width of prompts
+
+    printf("\n");
+    printf("%*s--- Cancel Appointment ---\n", leftPadding, "");
+    printf("%*sEnter date of appointment to cancel: ", leftPadding, "");
     scanf("%s", date);
-    printf("Enter time: ");
+    printf("%*sEnter time: ", leftPadding, "");
     scanf("%s", time);
 
     for (int i = 0; i < appointmentCount; i++)
@@ -228,23 +295,39 @@ void cancelAppointment(char username[])
         {
             strcpy(appointments[i].status, "Cancelled");
             saveAppointments();
-            printf("Appointment cancelled.\n");
+            printf("%*sAppointment cancelled.\n", leftPadding, "");
             return;
         }
     }
-    printf("Appointment not found.\n");
+    printf("%*sAppointment not found.\n", leftPadding, "");
 }
 
 void rescheduleAppointment(char username[])
 {
     char date[DATE_LEN], time[TIME_LEN], newDate[DATE_LEN], newTime[TIME_LEN];
-    printf("Enter current date: ");
+    int rows, cols;
+#ifdef _WIN32
+    CONSOLE_SCREEN_BUFFER_INFO csbi;
+    GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &csbi);
+    rows = csbi.srWindow.Bottom - csbi.srWindow.Top + 1;
+    cols = csbi.srWindow.Right - csbi.srWindow.Left + 1;
+#else
+    struct winsize w;
+    ioctl(STDOUT_FILENO, TIOCGWINSZ, &w);
+    rows = w.ws_row;
+    cols = w.ws_col;
+#endif
+    int leftPadding = (cols - 22) / 2; // Width of prompts
+
+    printf("\n");
+    printf("%*s--- Reschedule Appointment ---\n", leftPadding, "");
+    printf("%*sEnter current date: ", leftPadding, "");
     scanf("%s", date);
-    printf("Enter current time: ");
+    printf("%*sEnter current time: ", leftPadding, "");
     scanf("%s", time);
-    printf("Enter new date: ");
+    printf("%*sEnter new date: ", leftPadding, "");
     scanf("%s", newDate);
-    printf("Enter new time: ");
+    printf("%*sEnter new time: ", leftPadding, "");
     scanf("%s", newTime);
 
     for (int i = 0; i < appointmentCount; i++)
@@ -256,26 +339,39 @@ void rescheduleAppointment(char username[])
             strcpy(appointments[i].date, newDate);
             strcpy(appointments[i].time, newTime);
             saveAppointments();
-            printf("Appointment rescheduled.\n");
+            printf("%*sAppointment rescheduled.\n", leftPadding, "");
             return;
         }
     }
-    printf("Appointment not found.\n");
+    printf("%*sAppointment not found.\n", leftPadding, "");
 }
 
 void viewAppointmentHistory(char username[])
 {
-    printf("\n--- Appointment History ---\n");
+    int rows, cols;
+#ifdef _WIN32
+    CONSOLE_SCREEN_BUFFER_INFO csbi;
+    GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &csbi);
+    rows = csbi.srWindow.Bottom - csbi.srWindow.Top + 1;
+    cols = csbi.srWindow.Right - csbi.srWindow.Left + 1;
+#else
+    struct winsize w;
+    ioctl(STDOUT_FILENO, TIOCGWINSZ, &w);
+    rows = w.ws_row;
+    cols = w.ws_col;
+#endif
+    int leftPadding = (cols - 23) / 2; // Width of "--- Appointment History ---" is 23
+
+    printf("\n");
+    printf("%*s--- Appointment History ---\n", leftPadding, "");
     for (int i = 0; i < appointmentCount; i++)
     {
         if (strcmp(appointments[i].patientUsername, username) == 0)
         {
-            printf("Doctor: %s | Date: %s | Time: %s | Status: %s | Notes: %s\n",
-                   appointments[i].doctorUsername,
-                   appointments[i].date,
-                   appointments[i].time,
-                   appointments[i].status,
-                   appointments[i].notes);
+            printf("%*sDoctor: %s | Date: %s | Time: %s | Status: %s | Notes: %s\n",
+                   leftPadding, "", appointments[i].doctorUsername,
+                   appointments[i].date, appointments[i].time,
+                   appointments[i].status, appointments[i].notes);
         }
     }
 }
@@ -283,7 +379,23 @@ void viewAppointmentHistory(char username[])
 void changePassword(char username[])
 {
     char newPassword[PASSWORD_LEN];
-    printf("Enter new password: ");
+    int rows, cols;
+#ifdef _WIN32
+    CONSOLE_SCREEN_BUFFER_INFO csbi;
+    GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &csbi);
+    rows = csbi.srWindow.Bottom - csbi.srWindow.Top + 1;
+    cols = csbi.srWindow.Right - csbi.srWindow.Left + 1;
+#else
+    struct winsize w;
+    ioctl(STDOUT_FILENO, TIOCGWINSZ, &w);
+    rows = w.ws_row;
+    cols = w.ws_col;
+#endif
+    int leftPadding = (cols - 22) / 2; // Width of prompts
+
+    printf("\n");
+    printf("%*s--- Change Password ---\n", leftPadding, "");
+    printf("%*sEnter new password: ", leftPadding, "");
     scanf("%s", newPassword);
 
     for (int i = 0; i < userCount; i++)
@@ -292,12 +404,12 @@ void changePassword(char username[])
         {
             if (strcmp(users[i].password, newPassword) == 0)
             {
-                printf("New password cannot be same as old password.\n");
+                printf("%*sNew password cannot be same as old password.\n", leftPadding, "");
                 return;
             }
             strcpy(users[i].password, newPassword);
             saveUsers();
-            printf("Password changed successfully.\n");
+            printf("%*sPassword changed successfully.\n", leftPadding, "");
             return;
         }
     }
@@ -306,17 +418,30 @@ void changePassword(char username[])
 // Doctor Functions
 void viewAppointments(char doctorUsername[])
 {
-    printf("\n--- Your Appointments ---\n");
+    int rows, cols;
+#ifdef _WIN32
+    CONSOLE_SCREEN_BUFFER_INFO csbi;
+    GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &csbi);
+    rows = csbi.srWindow.Bottom - csbi.srWindow.Top + 1;
+    cols = csbi.srWindow.Right - csbi.srWindow.Left + 1;
+#else
+    struct winsize w;
+    ioctl(STDOUT_FILENO, TIOCGWINSZ, &w);
+    rows = w.ws_row;
+    cols = w.ws_col;
+#endif
+    int leftPadding = (cols - 22) / 2; // Width of "--- Your Appointments ---" is 22
+
+    printf("\n");
+    printf("%*s--- Your Appointments ---\n", leftPadding, "");
     for (int i = 0; i < appointmentCount; i++)
     {
         if (strcmp(appointments[i].doctorUsername, doctorUsername) == 0)
         {
-            printf("Patient: %s | Date: %s | Time: %s | Status: %s | Notes: %s\n",
-                   appointments[i].patientUsername,
-                   appointments[i].date,
-                   appointments[i].time,
-                   appointments[i].status,
-                   appointments[i].notes);
+            printf("%*sPatient: %s | Date: %s | Time: %s | Status: %s | Notes: %s\n",
+                   leftPadding, "", appointments[i].patientUsername,
+                   appointments[i].date, appointments[i].time,
+                   appointments[i].status, appointments[i].notes);
         }
     }
 }
@@ -324,13 +449,29 @@ void viewAppointments(char doctorUsername[])
 void updateAppointmentStatus(char doctorUsername[])
 {
     char patientUsername[USERNAME_LEN], date[DATE_LEN], time[TIME_LEN], status[20];
-    printf("Enter patient username: ");
+    int rows, cols;
+#ifdef _WIN32
+    CONSOLE_SCREEN_BUFFER_INFO csbi;
+    GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &csbi);
+    rows = csbi.srWindow.Bottom - csbi.srWindow.Top + 1;
+    cols = csbi.srWindow.Right - csbi.srWindow.Left + 1;
+#else
+    struct winsize w;
+    ioctl(STDOUT_FILENO, TIOCGWINSZ, &w);
+    rows = w.ws_row;
+    cols = w.ws_col;
+#endif
+    int leftPadding = (cols - 22) / 2; // Width of prompts
+
+    printf("\n");
+    printf("%*s--- Update Appointment Status ---\n", leftPadding, "");
+    printf("%*sEnter patient username: ", leftPadding, "");
     scanf("%s", patientUsername);
-    printf("Enter date: ");
+    printf("%*sEnter date: ", leftPadding, "");
     scanf("%s", date);
-    printf("Enter time: ");
+    printf("%*sEnter time: ", leftPadding, "");
     scanf("%s", time);
-    printf("Enter new status (Completed/Cancelled): ");
+    printf("%*sEnter new status (Completed/Cancelled): ", leftPadding, "");
     scanf("%s", status);
 
     for (int i = 0; i < appointmentCount; i++)
@@ -342,23 +483,39 @@ void updateAppointmentStatus(char doctorUsername[])
         {
             strcpy(appointments[i].status, status);
             saveAppointments();
-            printf("Status updated successfully.\n");
+            printf("%*sStatus updated successfully.\n", leftPadding, "");
             return;
         }
     }
-    printf("Appointment not found.\n");
+    printf("%*sAppointment not found.\n", leftPadding, "");
 }
 
 void addNotes(char doctorUsername[])
 {
     char patientUsername[USERNAME_LEN], date[DATE_LEN], time[TIME_LEN], note[NOTE_LEN];
-    printf("Enter patient username: ");
+    int rows, cols;
+#ifdef _WIN32
+    CONSOLE_SCREEN_BUFFER_INFO csbi;
+    GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &csbi);
+    rows = csbi.srWindow.Bottom - csbi.srWindow.Top + 1;
+    cols = csbi.srWindow.Right - csbi.srWindow.Left + 1;
+#else
+    struct winsize w;
+    ioctl(STDOUT_FILENO, TIOCGWINSZ, &w);
+    rows = w.ws_row;
+    cols = w.ws_col;
+#endif
+    int leftPadding = (cols - 22) / 2; // Width of prompts
+
+    printf("\n");
+    printf("%*s--- Add Notes ---\n", leftPadding, "");
+    printf("%*sEnter patient username: ", leftPadding, "");
     scanf("%s", patientUsername);
-    printf("Enter date: ");
+    printf("%*sEnter date: ", leftPadding, "");
     scanf("%s", date);
-    printf("Enter time: ");
+    printf("%*sEnter time: ", leftPadding, "");
     scanf("%s", time);
-    printf("Enter notes: ");
+    printf("%*sEnter notes: ", leftPadding, "");
     getchar();
     fgets(note, NOTE_LEN, stdin);
     note[strcspn(note, "\n")] = '\0';
@@ -372,29 +529,45 @@ void addNotes(char doctorUsername[])
         {
             strcpy(appointments[i].notes, note);
             saveAppointments();
-            printf("Notes added successfully.\n");
+            printf("%*sNotes added successfully.\n", leftPadding, "");
             return;
         }
     }
-    printf("Appointment not found.\n");
+    printf("%*sAppointment not found.\n", leftPadding, "");
 }
 
 // Admin Functions
 void manageUsers()
 {
     int choice;
+    int rows, cols;
+#ifdef _WIN32
+    CONSOLE_SCREEN_BUFFER_INFO csbi;
+    GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &csbi);
+    rows = csbi.srWindow.Bottom - csbi.srWindow.Top + 1;
+    cols = csbi.srWindow.Right - csbi.srWindow.Left + 1;
+#else
+    struct winsize w;
+    ioctl(STDOUT_FILENO, TIOCGWINSZ, &w);
+    rows = w.ws_row;
+    cols = w.ws_col;
+#endif
+    int leftPadding = (cols - 15) / 2; // Width of "--- Manage Users ---" is 15
+
     while (1)
     {
-        printf("\n--- Manage Users ---\n");
-        printf("1. View User List\n");
-        printf("2. Add Doctor\n");
-        printf("3. Remove Doctor\n");
-        printf("4. Back to Admin Menu\n");
-        printf("Enter choice: ");
-        
+        printf("\n");
+        printf("%*s--- Manage Users ---\n", leftPadding, "");
+        printf("%*s1. View User List\n", leftPadding, "");
+        printf("%*s2. Add Doctor\n", leftPadding, "");
+        printf("%*s3. Remove Doctor\n", leftPadding, "");
+        printf("%*s4. Back to Admin Menu\n", leftPadding, "");
+        printf("%*sEnter choice: ", leftPadding, "");
+
         if (scanf("%d", &choice) != 1) {
             while (getchar() != '\n');
-            printf("Invalid input! Please enter a number.\n");
+            printf("%*sInvalid input! Please enter a number.\n", leftPadding, "");
+            printf("%*sEnter choice: ", leftPadding, "");
             continue;
         }
         while (getchar() != '\n');
@@ -402,27 +575,31 @@ void manageUsers()
         switch (choice)
         {
         case 1:
-            printf("\n--- User List ---\n");
+            printf("\n");
+            printf("%*s--- User List ---\n", leftPadding, "");
             for (int i = 0; i < userCount; i++)
             {
-                printf("Username: %s | Role: %s | Description: %s\n", users[i].username,
+                printf("%*sUsername: %s | Role: %s | Description: %s\n", leftPadding, "",
+                       users[i].username,
                        users[i].isAdmin ? "Admin" : (users[i].isDoctor ? "Doctor" : "Patient"),
                        users[i].description);
             }
             break;
         case 2:
             if (userCount >= MAX_USERS) {
-                printf("Cannot add more doctors. User limit reached (%d).\n", MAX_USERS);
+                printf("%*sCannot add more doctors. User limit reached (%d).\n", leftPadding, "", MAX_USERS);
                 break;
             }
-            printf("\n--- Add New Doctor ---\n");
+            printf("\n");
+            printf("%*s--- Add New Doctor ---\n", leftPadding, "");
             registerUser(true);
             break;
         case 3:
         {
             char username[USERNAME_LEN];
-            printf("\n--- Remove Doctor ---\n");
-            printf("Enter doctor username to remove: ");
+            printf("\n");
+            printf("%*s--- Remove Doctor ---\n", leftPadding, "");
+            printf("%*sEnter doctor username to remove: ", leftPadding, "");
             scanf("%s", username);
             for (int i = 0; i < userCount; i++)
             {
@@ -434,28 +611,44 @@ void manageUsers()
                     }
                     userCount--;
                     saveUsers();
-                    printf("Doctor removed successfully.\n");
+                    printf("%*sDoctor removed successfully.\n", leftPadding, "");
                     return;
                 }
             }
-            printf("Doctor not found.\n");
+            printf("%*sDoctor not found.\n", leftPadding, "");
             break;
         }
         case 4:
             return;
         default:
-            printf("Invalid choice. Please enter 1-4.\n");
+            printf("%*sInvalid choice. Please enter 1-4.\n", leftPadding, "");
         }
+        printf("%*sEnter choice: ", leftPadding, "");
     }
 }
 
 void manageAppointments()
 {
-    printf("\n--- All Appointments ---\n");
+    int rows, cols;
+#ifdef _WIN32
+    CONSOLE_SCREEN_BUFFER_INFO csbi;
+    GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &csbi);
+    rows = csbi.srWindow.Bottom - csbi.srWindow.Top + 1;
+    cols = csbi.srWindow.Right - csbi.srWindow.Left + 1;
+#else
+    struct winsize w;
+    ioctl(STDOUT_FILENO, TIOCGWINSZ, &w);
+    rows = w.ws_row;
+    cols = w.ws_col;
+#endif
+    int leftPadding = (cols - 20) / 2; // Width of "--- All Appointments ---" is 20
+
+    printf("\n");
+    printf("%*s--- All Appointments ---\n", leftPadding, "");
     for (int i = 0; i < appointmentCount; i++)
     {
-        printf("Patient: %s | Doctor: %s | Date: %s | Time: %s | Status: %s | Notes: %s\n",
-               appointments[i].patientUsername,
+        printf("%*sPatient: %s | Doctor: %s | Date: %s | Time: %s | Status: %s | Notes: %s\n",
+               leftPadding, "", appointments[i].patientUsername,
                appointments[i].doctorUsername,
                appointments[i].date,
                appointments[i].time,
@@ -466,26 +659,57 @@ void manageAppointments()
 
 void generateReports()
 {
+    int rows, cols;
+#ifdef _WIN32
+    CONSOLE_SCREEN_BUFFER_INFO csbi;
+    GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &csbi);
+    rows = csbi.srWindow.Bottom - csbi.srWindow.Top + 1;
+    cols = csbi.srWindow.Right - csbi.srWindow.Left + 1;
+#else
+    struct winsize w;
+    ioctl(STDOUT_FILENO, TIOCGWINSZ, &w);
+    rows = w.ws_row;
+    cols = w.ws_col;
+#endif
+    int leftPadding = (cols - 22) / 2; // Width of "--- Appointment Report ---" is 22
+
     int total = appointmentCount, completed = 0, cancelled = 0;
     for (int i = 0; i < appointmentCount; i++)
     {
         if (strcmp(appointments[i].status, "Completed") == 0) completed++;
         if (strcmp(appointments[i].status, "Cancelled") == 0) cancelled++;
     }
-    printf("\n--- Appointment Report ---\n");
-    printf("Total Appointments: %d\n", total);
-    printf("Completed: %d\n", completed);
-    printf("Cancelled: %d\n", cancelled);
+    printf("\n");
+    printf("%*s--- Appointment Report ---\n", leftPadding, "");
+    printf("%*sTotal Appointments: %d\n", leftPadding, "", total);
+    printf("%*sCompleted: %d\n", leftPadding, "", completed);
+    printf("%*sCancelled: %d\n", leftPadding, "", cancelled);
 }
 
 void adminCancelAppointment()
 {
     char patientUsername[USERNAME_LEN], date[DATE_LEN], time[TIME_LEN];
-    printf("Enter patient username: ");
+    int rows, cols;
+#ifdef _WIN32
+    CONSOLE_SCREEN_BUFFER_INFO csbi;
+    GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &csbi);
+    rows = csbi.srWindow.Bottom - csbi.srWindow.Top + 1;
+    cols = csbi.srWindow.Right - csbi.srWindow.Left + 1;
+#else
+    struct winsize w;
+    ioctl(STDOUT_FILENO, TIOCGWINSZ, &w);
+    rows = w.ws_row;
+    cols = w.ws_col;
+#endif
+    int leftPadding = (cols - 22) / 2; // Width of prompts
+
+    printf("\n");
+    printf("%*s--- Cancel Appointment ---\n", leftPadding, "");
+    printf("%*sEnter patient username: ", leftPadding, "");
     scanf("%s", patientUsername);
-    printf("Enter date: ");
+    printf("%*sEnter date: ", leftPadding, "");
     scanf("%s", date);
-    printf("Enter time: ");
+    printf("%*sEnter time: ", leftPadding, "");
     scanf("%s", time);
 
     for (int i = 0; i < appointmentCount; i++)
@@ -496,39 +720,70 @@ void adminCancelAppointment()
         {
             strcpy(appointments[i].status, "Cancelled");
             saveAppointments();
-            printf("Appointment cancelled by admin.\n");
+            printf("%*sAppointment cancelled by admin.\n", leftPadding, "");
             return;
         }
     }
-    printf("Appointment not found.\n");
+    printf("%*sAppointment not found.\n", leftPadding, "");
 }
 
 void sendNotifications()
 {
-    printf("\n--- Notifications Sent ---\n");
-    printf("Reminder: Please check your upcoming appointments.\n");
+    int rows, cols;
+#ifdef _WIN32
+    CONSOLE_SCREEN_BUFFER_INFO csbi;
+    GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &csbi);
+    rows = csbi.srWindow.Bottom - csbi.srWindow.Top + 1;
+    cols = csbi.srWindow.Right - csbi.srWindow.Left + 1;
+#else
+    struct winsize w;
+    ioctl(STDOUT_FILENO, TIOCGWINSZ, &w);
+    rows = w.ws_row;
+    cols = w.ws_col;
+#endif
+    int leftPadding = (cols - 22) / 2; // Width of "--- Notifications Sent ---" is 22
+
+    printf("\n");
+    printf("%*s--- Notifications Sent ---\n", leftPadding, "");
+    printf("%*sReminder: Please check your upcoming appointments.\n", leftPadding, "");
 }
 
 // Fixed Menus with Input Buffer Handling
 void patientMenu(char username[])
 {
     int choice;
+    int rows, cols;
+#ifdef _WIN32
+    CONSOLE_SCREEN_BUFFER_INFO csbi;
+    GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &csbi);
+    rows = csbi.srWindow.Bottom - csbi.srWindow.Top + 1;
+    cols = csbi.srWindow.Right - csbi.srWindow.Left + 1;
+#else
+    struct winsize w;
+    ioctl(STDOUT_FILENO, TIOCGWINSZ, &w);
+    rows = w.ws_row;
+    cols = w.ws_col;
+#endif
+    int leftPadding = (cols - 18) / 2; // Width of "--- Patient Menu ---" is 18
+
     while (1)
     {
-        printf("\n--- Patient Menu ---\n");
-        printf("1. View Doctor List\n");
-        printf("2. Book Appointment\n");
-        printf("3. Cancel Appointment\n");
-        printf("4. Reschedule Appointment\n");
-        printf("5. View Appointment History\n");
-        printf("6. Change Password\n");
-        printf("7. Receive Notifications\n");
-        printf("8. Logout\n");
-        printf("Enter choice: ");
-        
+        printf("\n");
+        printf("%*s--- Patient Menu ---\n", leftPadding, "");
+        printf("%*s1. View Doctor List\n", leftPadding, "");
+        printf("%*s2. Book Appointment\n", leftPadding, "");
+        printf("%*s3. Cancel Appointment\n", leftPadding, "");
+        printf("%*s4. Reschedule Appointment\n", leftPadding, "");
+        printf("%*s5. View Appointment History\n", leftPadding, "");
+        printf("%*s6. Change Password\n", leftPadding, "");
+        printf("%*s7. Receive Notifications\n", leftPadding, "");
+        printf("%*s8. Logout\n", leftPadding, "");
+        printf("%*sEnter choice: ", leftPadding, "");
+
         if (scanf("%d", &choice) != 1) {
             while (getchar() != '\n');
-            printf("Invalid input! Please enter a number.\n");
+            printf("%*sInvalid input! Please enter a number.\n", leftPadding, "");
+            printf("%*sEnter choice: ", leftPadding, "");
             continue;
         }
         while (getchar() != '\n');
@@ -559,29 +814,46 @@ void patientMenu(char username[])
         case 8:
             return;
         default:
-            printf("Invalid choice. Please enter 1-8.\n");
+            printf("%*sInvalid choice. Please enter 1-8.\n", leftPadding, "");
         }
+        printf("%*sEnter choice: ", leftPadding, "");
     }
 }
 
 void doctorMenu(char username[])
 {
     int choice;
+    int rows, cols;
+#ifdef _WIN32
+    CONSOLE_SCREEN_BUFFER_INFO csbi;
+    GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &csbi);
+    rows = csbi.srWindow.Bottom - csbi.srWindow.Top + 1;
+    cols = csbi.srWindow.Right - csbi.srWindow.Left + 1;
+#else
+    struct winsize w;
+    ioctl(STDOUT_FILENO, TIOCGWINSZ, &w);
+    rows = w.ws_row;
+    cols = w.ws_col;
+#endif
+    int leftPadding = (cols - 16) / 2; // Width of "--- Doctor Menu ---" is 16
+
     while (1)
     {
-        printf("\n--- Doctor Menu ---\n");
-        printf("1. View Appointments\n");
-        printf("2. Update Appointment Status\n");
-        printf("3. Reschedule Appointment\n");
-        printf("4. Add Notes\n");
-        printf("5. Change Password\n");
-        printf("6. Receive Notifications\n");
-        printf("7. Logout\n");
-        printf("Enter choice: ");
-        
+        printf("\n");
+        printf("%*s--- Doctor Menu ---\n", leftPadding, "");
+        printf("%*s1. View Appointments\n", leftPadding, "");
+        printf("%*s2. Update Appointment Status\n", leftPadding, "");
+        printf("%*s3. Reschedule Appointment\n", leftPadding, "");
+        printf("%*s4. Add Notes\n", leftPadding, "");
+        printf("%*s5. Change Password\n", leftPadding, "");
+        printf("%*s6. Receive Notifications\n", leftPadding, "");
+        printf("%*s7. Logout\n", leftPadding, "");
+        printf("%*sEnter choice: ", leftPadding, "");
+
         if (scanf("%d", &choice) != 1) {
             while (getchar() != '\n');
-            printf("Invalid input! Please enter a number.\n");
+            printf("%*sInvalid input! Please enter a number.\n", leftPadding, "");
+            printf("%*sEnter choice: ", leftPadding, "");
             continue;
         }
         while (getchar() != '\n');
@@ -609,28 +881,45 @@ void doctorMenu(char username[])
         case 7:
             return;
         default:
-            printf("Invalid choice. Please enter 1-7.\n");
+            printf("%*sInvalid choice. Please enter 1-7.\n", leftPadding, "");
         }
+        printf("%*sEnter choice: ", leftPadding, "");
     }
 }
 
 void adminMenu()
 {
     int choice;
+    int rows, cols;
+#ifdef _WIN32
+    CONSOLE_SCREEN_BUFFER_INFO csbi;
+    GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &csbi);
+    rows = csbi.srWindow.Bottom - csbi.srWindow.Top + 1;
+    cols = csbi.srWindow.Right - csbi.srWindow.Left + 1;
+#else
+    struct winsize w;
+    ioctl(STDOUT_FILENO, TIOCGWINSZ, &w);
+    rows = w.ws_row;
+    cols = w.ws_col;
+#endif
+    int leftPadding = (cols - 15) / 2; // Width of "--- Admin Menu ---" is 15
+
     while (1)
     {
-        printf("\n--- Admin Menu ---\n");
-        printf("1. Manage Users\n");
-        printf("2. Manage Appointments\n");
-        printf("3. Generate Reports\n");
-        printf("4. Cancel Appointment\n");
-        printf("5. Send Notifications\n");
-        printf("6. Logout\n");
-        printf("Enter choice: ");
-        
+        printf("\n");
+        printf("%*s--- Admin Menu ---\n", leftPadding, "");
+        printf("%*s1. Manage Users\n", leftPadding, "");
+        printf("%*s2. Manage Appointments\n", leftPadding, "");
+        printf("%*s3. Generate Reports\n", leftPadding, "");
+        printf("%*s4. Cancel Appointment\n", leftPadding, "");
+        printf("%*s5. Send Notifications\n", leftPadding, "");
+        printf("%*s6. Logout\n", leftPadding, "");
+        printf("%*sEnter choice: ", leftPadding, "");
+
         if (scanf("%d", &choice) != 1) {
             while (getchar() != '\n');
-            printf("Invalid input! Please enter a number.\n");
+            printf("%*sInvalid input! Please enter a number.\n", leftPadding, "");
+            printf("%*sEnter choice: ", leftPadding, "");
             continue;
         }
         while (getchar() != '\n');
@@ -655,15 +944,63 @@ void adminMenu()
         case 6:
             return;
         default:
-            printf("Invalid choice. Please enter 1-6.\n");
+            printf("%*sInvalid choice. Please enter 1-6.\n", leftPadding, "");
         }
+        printf("%*sEnter choice: ", leftPadding, "");
     }
 }
-
 
 // Main Function with Updated Dashboard
 int main()
 {
+    // Get terminal size
+    int rows, cols;
+#ifdef _WIN32
+    CONSOLE_SCREEN_BUFFER_INFO csbi;
+    GetConsoleScreenBufferInfo(GetStdHandle(STD_OUTPUT_HANDLE), &csbi);
+    rows = csbi.srWindow.Bottom - csbi.srWindow.Top + 1;
+    cols = csbi.srWindow.Right - csbi.srWindow.Left + 1;
+#else
+    struct winsize w;
+    ioctl(STDOUT_FILENO, TIOCGWINSZ, &w);
+    rows = w.ws_row;
+    cols = w.ws_col;
+#endif
+
+    // Calculate total lines for centering (logo + menu)
+    int logoLines = 11; // Number of lines in the ASCII art
+    int menuLines = 6;  // Number of lines in the menu (including title and prompt)
+    int totalLines = logoLines + menuLines + 1; // Add 1 for spacing between logo and menu
+    int topPadding = (rows - totalLines) / 2;
+    int leftPadding = (cols - 88) / 2; // 88 is the max width of the ASCII art
+
+    // Print top padding
+    for (int i = 0; i < topPadding; i++) printf("\n");
+
+    // Print centered ASCII art with justification
+    printf("%*s .oooooo..o                     ooo        ooooo             oooooooooo.                       \n", leftPadding, "");
+    printf("%*sd8P'    `Y8                     `88.       .888'             `888'   `Y8b                      \n", leftPadding, "");
+    printf("%*sY88bo.       .ooooo.   .ooooo.   888b     d'888  oooo    ooo  888      888  .ooooo.   .ooooo.   \n", leftPadding, "");
+    printf("%*s `\"Y8888o.  d88' `88b d88' `88b  8 Y88. .P  888   `88.  .8'   888      888 d88' `88b d88' `\"Y8  \n", leftPadding, "");
+    printf("%*s     `\"Y88b 888ooo888 888ooo888  8  `888'   888    `88..8'    888      888 888   888 888        \n", leftPadding, "");
+    printf("%*soo     .d8P 888    .o 888    .o  8    Y     888     `888'     888     d88' 888   888 888   .o8  \n", leftPadding, "");
+    printf("%*s8\"\"88888P'  `Y8bod8P' `Y8bod8P' o8o        o888o     .8'     o888bood8P'   `Y8bod8P' `Y8bod8P'  \n", leftPadding, "");
+    printf("%*s                                                 .o..P'                                          \n", leftPadding, "");
+    printf("%*s                                                 `Y8P'                                           \n", leftPadding, "");
+
+    // Add spacing between logo and menu
+    printf("\n");
+
+    // Print centered menu with justification
+    leftPadding = (cols - 27) / 2; // Width of "--- Clinic Appointment System ---" is 27
+    printf("%*s--- Clinic Appointment System ---\n", leftPadding, "");
+    printf("%*s1. Register as a Patient\n", leftPadding, "");
+    printf("%*s2. Admin\n", leftPadding, "");
+    printf("%*s3. Log in\n", leftPadding, "");
+    printf("%*s4. Logout\n", leftPadding, "");
+    printf("%*s5. Exit\n", leftPadding, "");
+    printf("%*sEnter choice: ", leftPadding, "");
+
     loadUsers();
     loadAppointments();
 
@@ -686,7 +1023,7 @@ int main()
         strcpy(users[userCount].description, "System Administrator");
         userCount++;
         saveUsers();
-        printf("Default admin created: username='istiak01', password='pass01'\n");
+        printf("%*sDefault admin created: username='istiak01', password='pass01'\n", leftPadding, "");
     }
 
     int choice;
@@ -694,17 +1031,10 @@ int main()
 
     while (1)
     {
-        printf("\n--- Clinic Appointment System ---\n");
-        printf("1. Register as a Patient\n");
-        printf("2. Admin\n");
-        printf("3. Log in\n");
-        printf("4. Logout\n");
-        printf("5. Exit\n");
-        printf("Enter choice: ");
-        
         if (scanf("%d", &choice) != 1) {
             while (getchar() != '\n');
-            printf("Invalid input! Please enter a number.\n");
+            printf("%*sInvalid input! Please enter a number.\n", leftPadding, "");
+            printf("%*sEnter choice: ", leftPadding, "");
             continue;
         }
         while (getchar() != '\n');
@@ -715,15 +1045,15 @@ int main()
             registerUser(false);
             break;
         case 2:
-            printf("Admin Username: ");
+            printf("%*sAdmin Username: ", leftPadding, "");
             if (scanf("%49s", username) != 1) {
-                printf("Invalid username input.\n");
+                printf("%*sInvalid username input.\n", leftPadding, "");
                 while (getchar() != '\n');
                 break;
             }
-            printf("Admin Password: ");
+            printf("%*sAdmin Password: ", leftPadding, "");
             if (scanf("%49s", password) != 1) {
-                printf("Invalid password input.\n");
+                printf("%*sInvalid password input.\n", leftPadding, "");
                 while (getchar() != '\n');
                 break;
             }
@@ -734,31 +1064,31 @@ int main()
                 {
                     if (strcmp(users[i].username, username) == 0 && users[i].isAdmin)
                     {
-                        printf("Admin login successful. Accessing Admin Menu...\n");
+                        printf("%*sAdmin login successful. Accessing Admin Menu...\n", leftPadding, "");
                         adminMenu();
                         break;
                     }
                 }
                 if (i == userCount)
                 {
-                    printf("Error: User '%s' is not an admin.\n", username);
+                    printf("%*sError: User '%s' is not an admin.\n", (leftPadding - strlen(username)) / 2, "", username);
                 }
             }
             else
             {
-                printf("Invalid admin credentials. Please use the default admin credentials (username: istiak01, password: pass01) or ensure the user is an admin.\n");
+                printf("%*sInvalid admin credentials. Please use the default admin credentials (username: istiak01, password: pass01) or ensure the user is an admin.\n", leftPadding, "");
             }
             break;
         case 3:
-            printf("Username: ");
+            printf("%*sUsername: ", leftPadding, "");
             if (scanf("%49s", username) != 1) {
-                printf("Invalid username input.\n");
+                printf("%*sInvalid username input.\n", leftPadding, "");
                 while (getchar() != '\n');
                 break;
             }
-            printf("Password: ");
+            printf("%*sPassword: ", leftPadding, "");
             if (scanf("%49s", password) != 1) {
-                printf("Invalid password input.\n");
+                printf("%*sInvalid password input.\n", leftPadding, "");
                 while (getchar() != '\n');
                 break;
             }
@@ -771,17 +1101,17 @@ int main()
                     {
                         if (users[i].isAdmin)
                         {
-                            printf("Admin login successful. Accessing Admin Menu...\n");
+                            printf("%*sAdmin login successful. Accessing Admin Menu...\n", leftPadding, "");
                             adminMenu();
                         }
                         else if (users[i].isDoctor)
                         {
-                            printf("Doctor login successful. Accessing Doctor Menu...\n");
+                            printf("%*sDoctor login successful. Accessing Doctor Menu...\n", leftPadding, "");
                             doctorMenu(username);
                         }
                         else
                         {
-                            printf("Patient login successful. Accessing Patient Menu...\n");
+                            printf("%*sPatient login successful. Accessing Patient Menu...\n", leftPadding, "");
                             patientMenu(username);
                         }
                         break;
@@ -790,20 +1120,21 @@ int main()
             }
             else
             {
-                printf("Invalid credentials. Please check your username and password.\n");
+                printf("%*sInvalid credentials. Please check your username and password.\n", leftPadding, "");
             }
             break;
         case 4:
-            printf("Logging out...\n");
+            printf("%*sLogging out...\n", leftPadding, "");
             break;
         case 5:
             saveUsers();
             saveAppointments();
-            printf("Exiting system. Goodbye!\n");
+            printf("%*sExiting system. Goodbye!\n", leftPadding, "");
             exit(0);
         default:
-            printf("Invalid choice. Please enter 1-5.\n");
+            printf("%*sInvalid choice. Please enter 1-5.\n", leftPadding, "");
         }
+        printf("%*sEnter choice: ", leftPadding, "");
     }
     return 0;
 }

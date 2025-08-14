@@ -1,1 +1,2 @@
 istiak01|pass01|0|1|System Administrator
+nahid01|pass01|1|0| Cardiologist, 5 years experience
